@@ -1,17 +1,24 @@
 """
-Sprint 3, phase 2: Ask a question (retrieval + answer)
+Phase 2: Ask a question (retrieval + answer)
 
-    User query -> Query embedding -> Search Qdrant (top 3) -> Relevance cutoff -> Prompt + context -> LLM answer
+    User query -> Query embedding -> Search Qdrant (top 3, permission filter) -> Relevance cutoff
+               -> Prompt + context -> LLM answer
+
+Permission filter: every chunk carries access_tags from metadata.py (internal / confidential / restricted + pii).
+The user's role decides which tags they may see, and Qdrant only searches chunks the role is allowed to see.
+The role is set by our code (a login, or the --role flag), never by the model or the question.
 
 Relevance cutoff: if the best chunk scores below MIN_SCORE, nothing in the documents is about the
 question, so we answer "Not found in the documents." ourselves and skip the LLM call (0 LLM tokens).
 
 Usage (from Gen_AI/):
     python retrieval\\query.py "How many sick days do I get?"
+    python retrieval\\query.py --role hr "Who is on call in week 1?"
     python retrieval\\query.py           # asks you to type the question
 
 Run Injestion_phase_1/Injest.py first, so the collection has chunks in it.
 """
+import argparse
 import os
 import sys
 from pathlib import Path
@@ -20,6 +27,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "Injestion_phase_1"))
 
 from openai import OpenAI
+from qdrant_client import models
 
 from config import COLLECTION
 from embeddings import embed_texts
@@ -30,6 +38,15 @@ MIN_SCORE = 0.30   # relevance cutoff from the course; suits text-embedding-3-sm
 NOT_FOUND = "Not found in the documents."
 LLM_MODEL = os.getenv("OPENAI_MODEL", "gpt-6-luna")
 
+# Permission filter: which access tags each role may see
+ROLE_TAGS = {
+    "employee": {"internal"},
+    "manager":  {"internal", "confidential"},
+    "hr":       {"internal", "confidential", "restricted", "pii"},
+    "admin":    {"internal", "confidential", "restricted", "pii"},
+}
+ALL_TAGS = {"internal", "confidential", "restricted", "pii"}
+
 INSTRUCTIONS = """You answer questions for SwiftPay employees using ONLY the context below.
 Rules:
 - Use only facts written in the context. Do not use outside knowledge.
@@ -37,12 +54,25 @@ Rules:
 - If the context does not contain the answer, reply exactly: """ + NOT_FOUND
 
 
-def retrieve(query: str, top_k: int = TOP_K) -> dict:
-    """Embed the query and return the top-k closest chunks with their scores and sources."""
+def permission_filter(role: str) -> models.Filter:
+    """Hide every chunk that has at least one tag this role is not allowed to see."""
+    if role not in ROLE_TAGS:
+        raise ValueError(f"Unknown role '{role}'. Use one of: {', '.join(ROLE_TAGS)}")
+    denied = sorted(ALL_TAGS - ROLE_TAGS[role])
+    if not denied:                      # hr / admin see everything
+        return None
+    return models.Filter(must_not=[
+        models.FieldCondition(key="access_tags", match=models.MatchAny(any=denied))
+    ])
+
+
+def retrieve(query: str, role: str = "employee", top_k: int = TOP_K) -> dict:
+    """Embed the query and return the top-k closest chunks this role may see, with scores and sources."""
     query_embedding = embed_texts([query])[0][0]
 
     qc = get_client()
-    hits = qc.query_points(COLLECTION, query=query_embedding, limit=top_k, with_payload=True).points
+    hits = qc.query_points(COLLECTION, query=query_embedding, limit=top_k, with_payload=True,
+                           query_filter=permission_filter(role)).points
     qc.close()
 
     results = []
@@ -64,7 +94,7 @@ def retrieve(query: str, top_k: int = TOP_K) -> dict:
             },
             "access_tags": p["access_tags"],
         })
-    return {"query": query, "query_embedding": query_embedding, "results": results}
+    return {"query": query, "role": role, "query_embedding": query_embedding, "results": results}
 
 
 def source_label(src: dict) -> str:
@@ -80,8 +110,8 @@ def build_context(results: list) -> str:
     return "\n\n".join(f"[{r['rank']}] Source: {source_label(r['source'])}\n{r['document']}" for r in results)
 
 
-def answer(query: str) -> dict:
-    retrieved = retrieve(query)
+def answer(query: str, role: str = "employee") -> dict:
+    retrieved = retrieve(query, role)
 
     # Relevance cutoff: best score too low -> out of context, so skip the LLM (no LLM tokens spent)
     best_score = retrieved["results"][0]["score"] if retrieved["results"] else 0.0
@@ -102,18 +132,22 @@ def answer(query: str) -> dict:
 
 
 if __name__ == "__main__":
-    question = " ".join(sys.argv[1:]) or input("Question: ").strip()
-    out = answer(question)
+    parser = argparse.ArgumentParser(description="Ask the SwiftPay documents a question")
+    parser.add_argument("question", nargs="*")
+    parser.add_argument("--role", default="employee", choices=list(ROLE_TAGS))
+    args = parser.parse_args()
 
-    print(f"\nQuery: {out['query']}")
+    question = " ".join(args.question) or input("Question: ").strip()
+    out = answer(question, args.role)
+
+    print(f"\nQuery: {out['query']}   (role: {out['role']}, can see: {', '.join(sorted(ROLE_TAGS[out['role']]))})")
     print(f"Query embedding: {len(out['query_embedding'])} numbers, first 5: {[round(x, 4) for x in out['query_embedding'][:5]]}")
     print(f"\nTop {TOP_K} chunks:")
     for r in out["results"]:
-        print(f"  [{r['rank']}] score {r['score']}  distance {r['distance']}  {source_label(r['source'])}")
+        print(f"  [{r['rank']}] score {r['score']}  distance {r['distance']}  {source_label(r['source'])}  tags={r['access_tags']}")
         print(f"      {r['document'][:160].replace(chr(10), ' / ')}...")
     print(f"\nAnswer:\n{out['answer']}")
     if out["llm_called"]:
         print(f"\n[tokens: {out['usage']['input_tokens']} in / {out['usage']['output_tokens']} out]")
     else:
         print(f"\n[LLM skipped: best score {out['best_score']} is below the {MIN_SCORE} cutoff, 0 LLM tokens]")
-
