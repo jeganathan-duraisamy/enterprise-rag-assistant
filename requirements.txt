@@ -1,0 +1,14 @@
+# LLM + settings
+openai
+python-dotenv
+
+# Step 2: extract text
+pdfplumber
+python-docx
+openpyxl
+xlrd
+beautifulsoup4
+lxml
+
+# Step 7: vector database
+qdrant-client
