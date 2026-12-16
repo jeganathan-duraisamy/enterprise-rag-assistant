@@ -81,9 +81,12 @@ def first_number(text: str) -> float:
 # =============================================================================
 # 1. Python functions (each returns a dict)
 # =============================================================================
+SEARCH_TOP_K = 5     # the agent gets 5 chunks (query.py on its own keeps 3), so big table chunks have room
+
+
 def search_documents(query: str, role: str) -> dict:
     """RAG search with the permission filter (role) and the relevance cutoff."""
-    retrieved = retrieve(query, role)
+    retrieved = retrieve(query, role, top_k=SEARCH_TOP_K)
     results = [
         {"source": source_label(r["source"]), "score": r["score"], "text": r["document"]}
         for r in retrieved["results"] if r["score"] >= MIN_SCORE
@@ -179,7 +182,8 @@ TOOLS = [
         "search_documents",
         "Search all SwiftPay documents (HR policy, SOPs, operations report, service catalogue, AI model guides). "
         "Returns the most relevant text with its source. Use for any question no other tool covers.",
-        {"query": {"type": "string", "description": "A short search query rewritten from the user's question"}},
+        {"query": {"type": "string", "description": "The user's question in their own words (keep their key terms, "
+                                                    "e.g. 'P1 incident acknowledged within how many minutes')"}},
     ),
     function_tool(
         "calculate",

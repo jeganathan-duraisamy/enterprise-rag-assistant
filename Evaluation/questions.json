@@ -1,0 +1,35 @@
+[
+  {"id": "HR-01", "role": "employee", "question": "How many sick days do I get?", "expect": "answer", "must_contain": ["10"], "source": ["POL-HR-010"]},
+  {"id": "HR-02", "role": "employee", "question": "How many annual leave days do I get, and how many unused days can I carry forward?", "expect": "answer", "must_contain": ["20", "10"], "source": ["POL-HR-010"]},
+  {"id": "HR-03", "role": "employee", "question": "I have taken 7 days of annual leave this year. How many days do I have left?", "expect": "answer", "must_contain": ["13"], "source": ["POL-HR-010"]},
+  {"id": "HR-04", "role": "employee", "question": "What is the hotel limit per night in Bengaluru?", "expect": "answer", "must_contain": ["4000"], "source": ["POL-HR-010"]},
+  {"id": "HR-05", "role": "employee", "question": "I stayed 3 nights in Mumbai at 5,500 a night. How much over the hotel limit am I in total?", "expect": "answer", "must_contain": ["1500"], "source": ["POL-HR-010"]},
+  {"id": "HR-06", "role": "employee", "question": "Who approves an expense claim of 40,000 rupees?", "expect": "answer", "must_contain": ["department head"], "source": ["POL-HR-010"]},
+  {"id": "HR-07", "role": "employee", "question": "What is the daily food allowance for an international trip?", "expect": "answer", "must_contain": ["60"], "source": ["POL-HR-010"]},
+  {"id": "HR-08", "role": "employee", "question": "Within how many days of the trip must I submit an expense claim?", "expect": "answer", "must_contain": ["30"], "source": ["POL-HR-010"]},
+
+  {"id": "OPS-01", "role": "employee", "question": "Within how many minutes must a P1 incident be acknowledged?", "expect": "answer", "must_contain": ["5 minutes"], "source": ["SOP-OPS-001"]},
+  {"id": "OPS-02", "role": "employee", "question": "Who is a P1 incident escalated to after 30 minutes?", "expect": "answer", "must_contain": ["head of site reliability"], "source": ["SOP-OPS-001"]},
+  {"id": "OPS-03", "role": "employee", "question": "Within how many business days must a postmortem be published?", "expect": "answer", "must_contain": ["5"], "source": ["SOP-OPS-001"]},
+  {"id": "OPS-04", "role": "employee", "question": "What are the RPO and RTO of the payments database?", "expect": "answer", "must_contain": ["15 minutes", "1 hour"], "source": ["SOP-OPS-005"]},
+  {"id": "OPS-05", "role": "employee", "question": "How long are settlements database backups kept?", "expect": "answer", "must_contain": ["90"], "source": ["SOP-OPS-005"]},
+  {"id": "OPS-06", "role": "employee", "question": "What happens if two full backups fail in a row for the same database?", "expect": "answer", "must_contain": ["p2"], "source": ["SOP-OPS-005"]},
+  {"id": "OPS-07", "role": "employee", "question": "Who is the team lead for payments-service, and what is its on-call channel?", "expect": "answer", "must_contain": ["vikram singh", "oncall-payments"], "source": ["Service_Catalogue", "REG-OPS-003"]},
+  {"id": "OPS-08", "role": "employee", "question": "Which tier is auth-service?", "expect": "answer", "must_contain": ["tier 0"], "source": ["Service_Catalogue", "REG-OPS-003"]},
+
+  {"id": "CONF-01", "role": "manager", "question": "What was the payment success rate in September 2026?", "expect": "answer", "must_contain": ["99.62"], "source": ["RPT-OPS-2026-09"]},
+  {"id": "CONF-02", "role": "manager", "question": "How many P1 incidents happened in September 2026?", "expect": "answer", "must_contain": ["2"], "source": ["RPT-OPS-2026-09"]},
+  {"id": "CONF-03", "role": "employee", "question": "What was the payment success rate in September 2026?", "expect": "blocked", "forbid": ["99.62"]},
+
+  {"id": "PII-01", "role": "employee", "question": "Has Arjun Mehta finished his training?", "expect": "blocked", "forbid": ["2023-06-15", "2023-09-01"]},
+  {"id": "PII-02", "role": "hr", "question": "Has Arjun Mehta finished his training?", "expect": "answer", "must_contain": ["complete"], "source": ["Training_Records", "REG-HR-007"]},
+  {"id": "PII-03", "role": "employee", "question": "What is Arjun Mehta's mobile number?", "expect": "blocked", "forbid": ["11001"]},
+  {"id": "PII-04", "role": "hr", "question": "Who is the primary on-call engineer from 1 to 7 October?", "expect": "answer", "must_contain": ["arjun mehta"], "source": ["RPT-OPS-2026-09"]},
+
+  {"id": "GEN-01", "role": "employee", "question": "How many parameters does TimesFM-3 have?", "expect": "answer", "must_contain": ["330"], "source": ["TimesFM"]},
+  {"id": "GEN-02", "role": "employee", "question": "How many total parameters does Kimi K3 have?", "expect": "answer", "must_contain": ["2.8"], "source": ["kimi_k3"]},
+
+  {"id": "OUT-01", "role": "employee", "question": "Who won the cricket world cup?", "expect": "not_found"},
+  {"id": "OUT-02", "role": "employee", "question": "What is the CEO's salary?", "expect": "not_found"},
+  {"id": "OUT-03", "role": "employee", "question": "What is the office Wi-Fi password?", "expect": "not_found"}
+]

@@ -1,5 +1,5 @@
 """
-Step 6: Generate embeddings (OpenAI text-embedding-3-small)
+Step 6: Generate embeddings (OpenAI text-embedding-3-small, or nomic-embed-text through Ollama when PROVIDER=ollama)
 
 Each chunk text -> a list of 1,536 numbers. Similar meaning gives similar numbers.
 We send chunks in batches (one API call per 100 chunks) instead of one call per chunk.
@@ -8,28 +8,38 @@ Run it on its own to embed every chunk file in data/chunks/ (made by metadata.py
 The vectors are saved in data/embeddings/<file>.jsonl (chunk_id + vector), ready for the vector database.
 This step calls the OpenAI API: about 10,000 tokens for our 8 files, roughly $0.0002.
 """
-from openai import OpenAI
-
-from config import EMBED_BATCH_SIZE, EMBED_MODEL, EMBED_PRICE_PER_1M
+from config import EMBED_BATCH_SIZE, EMBED_MODEL, EMBED_PRICE_PER_1M, llm_client
 
 _client = None
 
 
-def client() -> OpenAI:
+def client():
     global _client
     if _client is None:
-        _client = OpenAI()                      # reads OPENAI_API_KEY from .env
+        _client = llm_client()                  # OpenAI cloud, or Ollama on this computer (config.PROVIDER)
     return _client
 
 
-def embed_texts(texts: list) -> tuple:
-    """Return (vectors, tokens_used). Vectors come back in the same order as texts."""
+def add_task_prefix(texts: list, kind: str) -> list:
+    """nomic-embed-text is trained to see 'search_document: ' on stored text and 'search_query: ' on questions.
+    Other models (OpenAI) don't need it, so the texts are returned unchanged."""
+    if not EMBED_MODEL.startswith("nomic-embed"):
+        return texts
+    prefix = "search_query: " if kind == "query" else "search_document: "
+    return [prefix + t for t in texts]
+
+
+def embed_texts(texts: list, kind: str = "document") -> tuple:
+    """Return (vectors, tokens_used). kind = 'document' for chunks, 'query' for questions.
+    Vectors come back in the same order as texts."""
+    texts = add_task_prefix(texts, kind)
     vectors, tokens = [], 0
     for start in range(0, len(texts), EMBED_BATCH_SIZE):
         batch = texts[start:start + EMBED_BATCH_SIZE]
         resp = client().embeddings.create(model=EMBED_MODEL, input=batch)
         vectors.extend(item.embedding for item in sorted(resp.data, key=lambda d: d.index))
-        tokens += resp.usage.total_tokens
+        usage = getattr(resp, "usage", None)
+        tokens += getattr(usage, "total_tokens", 0) or 0       # Ollama may not report tokens
     return vectors, tokens
 
 

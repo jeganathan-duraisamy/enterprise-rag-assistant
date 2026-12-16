@@ -1,5 +1,11 @@
+# secrets and local environment
 .env
 .venv/
-data/
 __pycache__/
+
+# input documents and everything generated from them (chunks, vectors, cache, logs)
 Dataset/
+data/
+
+# evaluation cache (contains full answers, including HR/PII answers)
+evaluation/eval_cache.json

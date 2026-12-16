@@ -26,17 +26,15 @@ from pathlib import Path
 # Reuse the phase 1 code (config, embeddings, vector_store) from the Injestion_phase_1/ folder
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "Injestion_phase_1"))
 
-from openai import OpenAI
 from qdrant_client import models
 
-from config import COLLECTION
+from config import COLLECTION, LLM_MODEL, PROVIDER, llm_client
 from embeddings import embed_texts
 from vector_store import get_client
 
 TOP_K = 3
-MIN_SCORE = 0.30   # relevance cutoff from the course; suits text-embedding-3-small on this dataset
+MIN_SCORE = float(os.getenv("MIN_SCORE", "0.30"))   # relevance cutoff; 0.30 suits text-embedding-3-small. Re-check per model.
 NOT_FOUND = "Not found in the documents."
-LLM_MODEL = os.getenv("OPENAI_MODEL", "gpt-6-luna")
 
 # Permission filter: which access tags each role may see
 ROLE_TAGS = {
@@ -68,7 +66,7 @@ def permission_filter(role: str) -> models.Filter:
 
 def retrieve(query: str, role: str = "employee", top_k: int = TOP_K) -> dict:
     """Embed the query and return the top-k closest chunks this role may see, with scores and sources."""
-    query_embedding = embed_texts([query])[0][0]
+    query_embedding = embed_texts([query], kind="query")[0][0]
 
     qc = get_client()
     hits = qc.query_points(COLLECTION, query=query_embedding, limit=top_k, with_payload=True,
@@ -110,6 +108,27 @@ def build_context(results: list) -> str:
     return "\n\n".join(f"[{r['rank']}] Source: {source_label(r['source'])}\n{r['document']}" for r in results)
 
 
+def llm_options() -> dict:
+    """Reasoning setting per provider. Small local models answer much faster with thinking switched off."""
+    if PROVIDER == "ollama":
+        return {"extra_body": {"think": False}}
+    return {"reasoning": {"effort": "low"}}
+
+
+def with_no_think(instructions: str) -> str:
+    """Qwen3 models also obey '/no_think' written in the prompt: a second way to switch thinking off."""
+    if PROVIDER == "ollama" and LLM_MODEL.startswith("qwen3"):
+        return instructions + "\n/no_think"
+    return instructions
+
+
+def clean_answer(text: str) -> str:
+    """If a local model still prints its thinking, keep only what comes after the closing </think> tag."""
+    if "</think>" in text:
+        text = text.split("</think>")[-1]
+    return text.strip()
+
+
 def answer(query: str, role: str = "employee") -> dict:
     retrieved = retrieve(query, role)
 
@@ -121,13 +140,13 @@ def answer(query: str, role: str = "employee") -> dict:
 
     context = build_context(retrieved["results"])
 
-    response = OpenAI().responses.create(
+    response = llm_client().responses.create(
         model=LLM_MODEL,
-        instructions=INSTRUCTIONS,
+        instructions=with_no_think(INSTRUCTIONS),
         input=[{"role": "user", "content": f"Context:\n{context}\n\nQuestion: {query}"}],
-        reasoning={"effort": "low"},
+        **llm_options(),
     )
-    return {**retrieved, "context": context, "answer": response.output_text, "llm_called": True, "best_score": best_score,
+    return {**retrieved, "context": context, "answer": clean_answer(response.output_text), "llm_called": True, "best_score": best_score,
             "usage": {"input_tokens": response.usage.input_tokens, "output_tokens": response.usage.output_tokens}}
 
 
@@ -140,7 +159,8 @@ if __name__ == "__main__":
     question = " ".join(args.question) or input("Question: ").strip()
     out = answer(question, args.role)
 
-    print(f"\nQuery: {out['query']}   (role: {out['role']}, can see: {', '.join(sorted(ROLE_TAGS[out['role']]))})")
+    print(f"\nProvider: {PROVIDER} | LLM: {LLM_MODEL} | collection: {COLLECTION} | cutoff: {MIN_SCORE}")
+    print(f"Query: {out['query']}   (role: {out['role']}, can see: {', '.join(sorted(ROLE_TAGS[out['role']]))})")
     print(f"Query embedding: {len(out['query_embedding'])} numbers, first 5: {[round(x, 4) for x in out['query_embedding'][:5]]}")
     print(f"\nTop {TOP_K} chunks:")
     for r in out["results"]:

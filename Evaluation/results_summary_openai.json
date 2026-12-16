@@ -1,0 +1,28 @@
+{
+  "model": "gpt-6-luna",
+  "questions": 28,
+  "accuracy_overall": "28/28",
+  "accuracy_answerable": "22/22",
+  "citation_accuracy": "22/22",
+  "out_of_scope_correct": "3/3",
+  "access_control_correct": "3/3",
+  "leaks": 0,
+  "latency_miss_ms": {
+    "avg": 3630,
+    "median": 3431,
+    "p95": 6180
+  },
+  "latency_hit_ms": {
+    "avg": 2,
+    "median": 2,
+    "p95": 4
+  },
+  "cache_hits": "28/28",
+  "avg_llm_steps": 2.11,
+  "tokens": {
+    "input": 53760,
+    "output": 1846
+  },
+  "cost_usd_total": 0.0063,
+  "cost_usd_per_question": 0.000225
+}
